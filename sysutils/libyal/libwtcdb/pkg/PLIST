@@ -1,0 +1,17 @@
+@bin bin/wtcdbexport
+@bin bin/wtcdbinfo
+include/libwtcdb/
+include/libwtcdb.h
+include/libwtcdb/codepage.h
+include/libwtcdb/definitions.h
+include/libwtcdb/error.h
+include/libwtcdb/extern.h
+include/libwtcdb/features.h
+include/libwtcdb/types.h
+@static-lib lib/libwtcdb.a
+lib/libwtcdb.la
+@lib lib/libwtcdb.so.${LIBwtcdb_VERSION}
+lib/pkgconfig/libwtcdb.pc
+@man man/man1/wtcdbexport.1
+@man man/man1/wtcdbinfo.1
+@man man/man3/libwtcdb.3

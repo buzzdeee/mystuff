@@ -1,0 +1,26 @@
+/patch-BootstrapIvy_xml/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-CoreLibs_ivysettings_xml/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-CoreLibs_nbproject_project_properties/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-CoreLibs_nbproject_project_xml/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_build_xml/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_nbproject_project_properties/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_nbproject_project_xml/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_contentviewers_imagetagging_ImageTagsUtil_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_coreutils_ImageUtils_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_coreutils_PlatformUtil_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_coreutils_VideoUtils_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_datamodel_Installer_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_discovery_ui_DiscoveryUiUtils_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_modules_plaso_PlasoIngestModule_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_modules_plaso_PlasoModuleSettings_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_modules_yara_YaraIngestHelper_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_modules_yara_YaraIngestModule_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Core_src_org_sleuthkit_autopsy_timeline_PromptDialogManager_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Experimental_src_org_sleuthkit_autopsy_experimental_objectdetection_ObjectDetectectionFileIngestModule_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-KeywordSearch_solr_bin_autopsy-solr/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-KeywordSearch_solr_bin_solr/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-RecentActivity_src_org_sleuthkit_autopsy_recentactivity_ExtractPrefetch_java/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Tika_nbproject_project_properties/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-Tika_nbproject_project_xml/1.1.1.1/Wed Oct 14 10:33:43 2026//
+/patch-netbeans-plat_15_harness_launchers_app_sh/1.1.1.1/Wed Oct 14 10:33:43 2026//
+D

@@ -1,0 +1,13 @@
+Index: RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractIE.java
+--- RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractIE.java.orig
++++ RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractIE.java
+@@ -420,6 +420,9 @@ class ExtractIE extends Extract {
+             commandLine.add("-T"); //NON-NLS
+             commandLine.add("history");  //NON-NLS
+             commandLine.add(indexFilePath);
++
++            System.out.println("[ExtractIE][DEBUG] Executing Pasco command: " + String.join(" ", commandLine));
++
+             ProcessBuilder processBuilder = new ProcessBuilder(commandLine);
+             processBuilder.redirectOutput(new File(outputFileFullPath));
+             processBuilder.redirectError(new File(errFileFullPath));

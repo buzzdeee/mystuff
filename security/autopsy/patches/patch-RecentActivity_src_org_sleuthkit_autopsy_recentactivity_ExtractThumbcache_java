@@ -1,0 +1,124 @@
+Index: RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractThumbcache.java
+--- RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractThumbcache.java.orig
++++ RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractThumbcache.java
+@@ -2,7 +2,7 @@
+  *
+  * Autopsy Forensic Browser
+  *
+- * Copyright 2020-2025 Sleuth Kit Labs.
++ * Copyright 2020-2026 Sleuth Kit Labs.
+  *
+  * Licensed under the Apache License, Version 2.0 (the "License");
+  * you may not use this file except in compliance with the License.
+@@ -75,7 +75,7 @@ final class ExtractThumbcache extends Extract {
+ 
+     @Messages({
+         "Thumbcache_Files_Not_Found=Thumbcache files not found",
+-        "ExtractThumbcache_error_finding_program=Could not find thumbcache_viewer_cmd.exe program",
++        "ExtractThumbcache_error_finding_program=Could not find thumbcache parsing tool (thumbcache_viewer_cmd / wtcdbexport)",
+         "Thumbcache_process_error_executing_export_thumbcache_program=Error running thumbcache program",
+         "Thumbcache_Files_TSK_Error=TSK error searching for thumbcache files"
+     })
+@@ -83,11 +83,6 @@ final class ExtractThumbcache extends Extract {
+     @Override
+     void process(Content dataSource, DataSourceIngestModuleProgress progressBar) {
+ 
+-        if (!PlatformUtil.isWindowsOS()) {
+-            logger.log(Level.WARNING,"Thumbcache only Supported on Windows Platform."); //NON-NLS
+-            return;  // No need to continue
+-        }
+-        
+         String modOutPath = RAImageIngestModule.getRAOutputPath(Case.getCurrentCase(), "thumbcache", context.getJobId());
+         File dir = new File(modOutPath);
+         if (dir.exists() == false) {
+@@ -125,7 +120,7 @@ final class ExtractThumbcache extends Extract {
+             try {
+                 File thumbcacheFileName = new File(tempDirPath + File.separator + thumbcacheFile.getId() + "_" + thumbcacheFile.getName());
+                 if (thumbcacheFileName.exists()) {
+-                    String modOutFile = modOutPath + File.separator + thumbcacheFile.getId() + "_" +thumbcacheFile.getName();
++                    String modOutFile = modOutPath + File.separator + thumbcacheFile.getId() + "_" + thumbcacheFile.getName();
+                     thumbcacheFileLocation = tempDirPath + File.separator + thumbcacheFile.getId() + "_" + thumbcacheFile.getName();
+                     
+                     dir = new File(modOutFile);
+@@ -147,7 +142,7 @@ final class ExtractThumbcache extends Extract {
+      *
+      * @param dataSource  datasource where software hive is
+      * @param tempDirPath temp directory to write file to
+-     *      *
++     *
+      * @return hive file location
+      */
+     List<AbstractFile> getThumbcacheFiles(Content dataSource, String tempDirPath) {
+@@ -180,11 +175,11 @@ final class ExtractThumbcache extends Extract {
+     }
+ 
+    /**
+-     * Run the thumbcache parser cmd program 
++     * Run the thumbcache parser program (thumbcache_viewer_cmd.exe on Windows or wtcdbexport on non-Windows)
+      *
+-     * @param thumbcacheExePath - Eecutable for the thumbcache program
+-     * @param thumbcacheFilePath - output directory for program 
+-     * @param tempOutPath - file to parse
++     * @param thumbcacheExePath - Executable for the thumbcache program
++     * @param thumbcacheFilePath - Output directory for program 
++     * @param thumbcacheFile - File to parse
+      *
+      * @throws FileNotFoundException
+      * @throws IOException
+@@ -193,13 +188,19 @@ final class ExtractThumbcache extends Extract {
+         final Path outputFilePath = Paths.get(thumbcacheFilePath, THUMBCACHE_OUTPUT_FILE_NAME);
+         final Path errFilePath = Paths.get(thumbcacheFilePath, THUMBCACHE_ERROR_FILE_NAME);
+ 
+-        
+         List<String> commandLine = new ArrayList<>();
+         commandLine.add(thumbcacheExePath);
+-        commandLine.add("-O"); //NON-NLS
+-        commandLine.add(thumbcacheFilePath);
+-        commandLine.add(thumbcacheFile);
+ 
++        if (PlatformUtil.isWindowsOS()) {
++            commandLine.add("-O"); //NON-NLS
++            commandLine.add(thumbcacheFilePath);
++            commandLine.add(thumbcacheFile);
++        } else {
++            // Non-Windows (OpenBSD / Linux / macOS): execute wtcdbexport
++            commandLine.add("-t"); //NON-NLS
++            commandLine.add(thumbcacheFilePath);
++            commandLine.add(thumbcacheFile);
++        }
+ 
+         ProcessBuilder processBuilder = new ProcessBuilder(commandLine);
+         processBuilder.redirectOutput(outputFilePath.toFile());
+@@ -208,12 +209,20 @@ final class ExtractThumbcache extends Extract {
+         ExecUtil.execute(processBuilder, new DataSourceIngestModuleProcessTerminator(context, true));
+     }
+ 
++    /**
++     * Resolves appropriate path for thumbcache dumper tool depending on OS platform.
++     */
+     private String getPathForThumbcacheDumper() {
+-        Path path = Paths.get(THUMBCACHE_TOOL_FOLDER, THUMBCACHE_TOOL_NAME_WINDOWS);
+-        File thumbcacheToolFile = InstalledFileLocator.getDefault().locate(path.toString(),
+-                ExtractThumbcache.class.getPackage().getName(), false);
+-        if (thumbcacheToolFile != null) {
+-            return thumbcacheToolFile.getAbsolutePath();
++        if (PlatformUtil.isWindowsOS()) {
++            Path path = Paths.get(THUMBCACHE_TOOL_FOLDER, THUMBCACHE_TOOL_NAME_WINDOWS);
++            File thumbcacheToolFile = InstalledFileLocator.getDefault().locate(path.toString(),
++                    ExtractThumbcache.class.getPackage().getName(), false);
++            if (thumbcacheToolFile != null) {
++                return thumbcacheToolFile.getAbsolutePath();
++            }
++        } else {
++            // Non-Windows (OpenBSD / Linux / macOS): search PATH for wtcdbexport
++            return "wtcdbexport";
+         }
+ 
+         return null;
+@@ -259,4 +268,4 @@ final class ExtractThumbcache extends Extract {
+             }
+         }
+     }    
+-}
++}
+\ No newline at end of file

@@ -1,0 +1,88 @@
++-------------------------------------------------------------------------------
+| Running ${PKGSTEM} on OpenBSD
++-------------------------------------------------------------------------------
+
+OpenBSD specific ingest module changes
+======================================
+
+Recent Activity - ExtractIE
+---------------------------
+ * uses pure Java and calls out to bundled pasco2.jar on all OS
+
+Recent Activity - ExtractEdge
+-----------------------------
+ * originally supports only Windows via bundled ESEDatabaseView.exe
+ * uses esedbexport with some Java parsing on OpenBSD (yet untested)
+
+Recent Activity - ExtractRegistry
+----------------------------------
+ * Uses bundled RegRipper4 rip.pl for all non-Windows OS
+
+Recent Activity - RecentDocumentsByLnk
+--------------------------------------
+ * Pure Java on all platforms
+
+Recent Activity - Chromium
+--------------------------
+ * Pure Java on all platforms
+
+Recent Activity - Firefox
+--------------------------
+ * Pure Java on all platforms
+
+Recent Activity - SearchEngineURLQueryAnalyzer
+----------------------------------------------
+ * Pure Java on all platforms
+
+Recent Activity - ExtractOs
+---------------------------
+ * Pure Java on all platforms
+
+Recent Activity - DataSourceUsageAnalyzer
+-----------------------------------------
+ * Analyzes data sources using heuristics to determine which types of operating
+   systems the images may have been used by
+ * Pure Java on all platforms
+
+Recent Activity - ExtractSafari
+-------------------------------
+ * Extract the bookmarks, cookies, downloads and history from Safari
+ * Pure Java on all platforms
+
+Recent Activity - ExtractZoneIdentifier
+---------------------------------------
+ * Extract the :Zone.Identifier alternate data stream files
+ * Pure Java on all platforms
+
+Recent Activity - ExtractRecycleBin
+-----------------------------------
+ * This module is based on the RecycleBin python module from Mark McKinnon
+ * Pure Java on all platforms
+
+Recent Activity - ExtractSru
+----------------------------
+ * Extract the Windows System Resource Usage (SRU) database
+ * Uses markmckinnon binaries on Windows/macOS/Linux
+ * Uses (esedbexport, regfexport) with pure Java parsing on OpenBSD
+
+Recent Activity - ExtractPrefetch
+---------------------------------
+ * Extract the Windows Prefetch Files
+ * Uses markmckinnon binaries on Windows/macOS/Linux
+ * uses prefetch-parser on OpenBSD 
+
+Recent Activity - ExtractWebAccountType
+---------------------------------------
+ * Attempts to determine a user's role on a domain based on the URL
+ * Pure Java on all platforms
+
+Recent Activity - ExtractJumpLists
+----------------------------------
+ * Extract the LNK files from the jumplists and adds them back into the case
+ * Pure Java on all platforms
+
+Recent Activity - ExtractThumbcache
+-----------------------------------
+ * Extracts Windows thumbcache files
+ * uses bundled thumbcache_viewer_cmd.exe
+ * uses libyal/libwtcdb on OpenBSD

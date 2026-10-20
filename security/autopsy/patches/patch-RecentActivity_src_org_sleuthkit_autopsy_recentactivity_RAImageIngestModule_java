@@ -1,0 +1,89 @@
+Index: RecentActivity/src/org/sleuthkit/autopsy/recentactivity/RAImageIngestModule.java
+--- RecentActivity/src/org/sleuthkit/autopsy/recentactivity/RAImageIngestModule.java.orig
++++ RecentActivity/src/org/sleuthkit/autopsy/recentactivity/RAImageIngestModule.java
+@@ -64,49 +64,49 @@ public final class RAImageIngestModule implements Data
+ 
+         tskCase = Case.getCurrentCase().getSleuthkitCase();
+ 
+-        Extract iexplore = new ExtractIE(context);
+-        Extract edge = new ExtractEdge(context);
++        //Extract iexplore = new ExtractIE(context);
++        //Extract edge = new ExtractEdge(context);
+         Extract registry = new ExtractRegistry(context);
+-        Extract recentDocuments = new RecentDocumentsByLnk(context);
+-        Extract chrome = new Chromium(context);
+-        Extract firefox = new Firefox(context);
+-        Extract SEUQA = new SearchEngineURLQueryAnalyzer(context);
++        //Extract recentDocuments = new RecentDocumentsByLnk(context);
++        //Extract chrome = new Chromium(context);
++        //Extract firefox = new Firefox(context);
++        //Extract SEUQA = new SearchEngineURLQueryAnalyzer(context);
+         Extract osExtract = new ExtractOs(context);
+-        Extract dataSourceAnalyzer = new DataSourceUsageAnalyzer(context);
+-        Extract safari = new ExtractSafari(context);
+-        Extract zoneInfo = new ExtractZoneIdentifier(context);
+-        Extract recycleBin = new ExtractRecycleBin(context);
+-        Extract sru = new ExtractSru(context);
+-        Extract prefetch = new ExtractPrefetch(context);
+-        Extract webAccountType = new ExtractWebAccountType(context);
+-        Extract messageDomainType = new DomainCategoryRunner(context);
+-        Extract jumpList = new ExtractJumpLists(context);
+-        Extract thumbcache = new ExtractThumbcache(context);
++        //Extract dataSourceAnalyzer = new DataSourceUsageAnalyzer(context);
++        //Extract safari = new ExtractSafari(context);
++        //Extract zoneInfo = new ExtractZoneIdentifier(context);
++        //Extract recycleBin = new ExtractRecycleBin(context);
++        //Extract sru = new ExtractSru(context);
++        //Extract prefetch = new ExtractPrefetch(context);
++        //Extract webAccountType = new ExtractWebAccountType(context);
++        //Extract messageDomainType = new DomainCategoryRunner(context);
++        //Extract jumpList = new ExtractJumpLists(context);
++        Extract thumbcache = new ExtractThumbcache(context);
+ 
+-        extractors.add(recycleBin);
+-        extractors.add(jumpList);
+-        extractors.add(recentDocuments);
++        //extractors.add(recycleBin);
++        //extractors.add(jumpList);
++        //extractors.add(recentDocuments);
+         extractors.add(registry); //  needs to run before the DataSourceUsageAnalyzer
+         extractors.add(osExtract); // this needs to run before the DataSourceUsageAnalyzer
+-        extractors.add(dataSourceAnalyzer); //this needs to run after ExtractRegistry and ExtractOs
+-        extractors.add(chrome);
+-        extractors.add(firefox);
+-        extractors.add(iexplore);
+-        extractors.add(edge);
+-        extractors.add(safari);
+-        extractors.add(SEUQA); // this needs to run after the web browser modules
+-        extractors.add(webAccountType); // this needs to run after the web browser modules
+-        extractors.add(zoneInfo); // this needs to run after the web browser modules
+-        extractors.add(sru);
+-        extractors.add(prefetch);
++        //extractors.add(dataSourceAnalyzer); //this needs to run after ExtractRegistry and ExtractOs
++        //extractors.add(chrome);
++        //extractors.add(firefox);
++        //extractors.add(iexplore);
++        //extractors.add(edge);
++        //extractors.add(safari);
++        //extractors.add(SEUQA); // this needs to run after the web browser modules
++        //extractors.add(webAccountType); // this needs to run after the web browser modules
++        //extractors.add(zoneInfo); // this needs to run after the web browser modules
++        //extractors.add(sru);
++        //extractors.add(prefetch);
+         extractors.add(thumbcache);
+-        extractors.add(messageDomainType);
++        //extractors.add(messageDomainType);
+ 
+-        browserExtractors.add(chrome);
+-        browserExtractors.add(firefox);
+-        browserExtractors.add(iexplore);
+-        browserExtractors.add(edge);
+-        browserExtractors.add(safari);
++        //browserExtractors.add(chrome);
++        //browserExtractors.add(firefox);
++        //browserExtractors.add(iexplore);
++        //browserExtractors.add(edge);
++        //browserExtractors.add(safari);
+ 
+         for (Extract extractor : extractors) {
+             extractor.startUp();

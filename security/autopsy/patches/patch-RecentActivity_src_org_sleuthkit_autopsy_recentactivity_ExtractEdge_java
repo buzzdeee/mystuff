@@ -1,0 +1,923 @@
+Index: RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractEdge.java
+--- RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractEdge.java.orig
++++ RecentActivity/src/org/sleuthkit/autopsy/recentactivity/ExtractEdge.java
+@@ -2,7 +2,7 @@
+  *
+  * Autopsy Forensic Browser
+  *
+- * Copyright 2019-2021 Basis Technology Corp.
++ * Copyright 2019-2026 Basis Technology Corp.
+  *
+  * Licensed under the Apache License, Version 2.0 (the "License");
+  * you may not use this file except in compliance with the License.
+@@ -69,7 +69,7 @@ final class ExtractEdge extends Extract {
+     private static final String EDGE = "Edge"; //NON-NLS
+ 
+     private static final String EDGE_KEYWORD_VISIT = "Visited:"; //NON-NLS
+-    private static final String IGNORE_COMMA_IN_QUOTES_REGEX = ",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)"; //NON-NLS
++    private static final String IGNORE_DELIM_IN_QUOTES_REGEX = "[,\\t]+(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)"; //NON-NLS
+ 
+     private static final String EDGE_TABLE_TYPE_DOWNLOAD = "iedownload"; //NON-NLS
+     private static final String EDGE_TABLE_TYPE_HISTORY = "History"; //NON-NLS
+@@ -103,12 +103,10 @@ final class ExtractEdge extends Extract {
+     private static final String ESE_TOOL_FOLDER = "ESEDatabaseView"; //NON-NLS
+     private static final String EDGE_RESULT_FOLDER_NAME = "results"; //NON-NLS
+ 
+-    // ESEDatabaseView converts long timestamps into a string based on the current locale,
+-    // so the default format may not always work.
+     private SimpleDateFormat previouslyValidDateFormat = null;
+ 
+     @Messages({
+-        "ExtractEdge_process_errMsg_unableFindESEViewer=Unable to find ESEDatabaseViewer",
++        "ExtractEdge_process_errMsg_unableFindESEViewer=Unable to find ESE database parsing tool (ESEDatabaseView / esedbexport)",
+         "ExtractEdge_process_errMsg_errGettingWebCacheFiles=Error trying to retrieving Edge WebCacheV01 file",
+         "ExtractEdge_process_errMsg_webcacheFail=Failure processing Microsoft Edge WebCacheV01.dat file",
+         "ExtractEdge_process_errMsg_spartanFail=Failure processing Microsoft Edge spartan.edb file",
+@@ -118,9 +116,6 @@ final class ExtractEdge extends Extract {
+         "Progress_Message_Edge_Bookmarks=Microsoft Edge Bookmarks",
+         "Progress_Message_Edge_Cookies=Microsoft Edge Cookies",})
+ 
+-    /**
+-     * Extract the bookmarks, cookies, downloads and history from Microsoft Edge
+-     */
+     ExtractEdge(IngestJobContext context) {
+         super(Bundle.ExtractEdge_Module_Name(), context);
+         this.context = context;
+@@ -146,7 +141,7 @@ final class ExtractEdge extends Extract {
+             webCacheFiles = fetchWebCacheDBFiles();
+         } catch (TskCoreException ex) {
+             this.addErrorMessage(Bundle.ExtractEdge_process_errMsg_errGettingWebCacheFiles());
+-            LOG.log(Level.SEVERE, "Error fetching 'WebCacheV01.dat' files for Microsoft Edge", ex); //NON-NLS
++            LOG.log(Level.SEVERE, "Error fetching 'WebCacheV01.dat' files for Microsoft Edge", ex);
+         }
+ 
+         if (context.dataSourceIngestIsCancelled()) {
+@@ -154,39 +149,33 @@ final class ExtractEdge extends Extract {
+         }
+ 
+         try {
+-            spartanFiles = fetchSpartanDBFiles(); // For later use with bookmarks
++            spartanFiles = fetchSpartanDBFiles();
+         } catch (TskCoreException ex) {
+             this.addErrorMessage(Bundle.ExtractEdge_process_errMsg_spartanFail());
+-            LOG.log(Level.SEVERE, "Error fetching 'spartan.edb' files for Microsoft Edge", ex); //NON-NLS
++            LOG.log(Level.SEVERE, "Error fetching 'spartan.edb' files for Microsoft Edge", ex);
+         }
+ 
+-        // No edge files found 
+         if (webCacheFiles == null && spartanFiles == null) {
+             return;
+         }
+ 
+         this.setFoundData(true);
+ 
+-        if (!PlatformUtil.isWindowsOS()) {
+-            LOG.log(Level.WARNING, "Microsoft Edge files found, unable to parse on Non-Windows system"); //NON-NLS
+-            return;
+-        }
+-
+         if (context.dataSourceIngestIsCancelled()) {
+             return;
+         }
+ 
+         final String esedumper = getPathForESEDumper();
+         if (esedumper == null) {
+-            LOG.log(Level.SEVERE, "Error finding ESEDatabaseViewer program"); //NON-NLS
++            LOG.log(Level.SEVERE, "Error finding ESE database tool (ESEDatabaseView.exe or esedbexport in PATH)");
+             this.addErrorMessage(Bundle.ExtractEdge_process_errMsg_unableFindESEViewer());
+-            return; //If we cannot find the ESEDatabaseView we cannot proceed
++            return;
+         }
+ 
+         try {
+             this.processWebCacheDbFile(esedumper, webCacheFiles, progressBar, moduleTempDir, moduleTempResultDir);
+         } catch (IOException | TskCoreException ex) {
+-            LOG.log(Level.SEVERE, "Error processing 'WebCacheV01.dat' files for Microsoft Edge", ex); // NON-NLS
++            LOG.log(Level.SEVERE, "Error processing 'WebCacheV01.dat' files for Microsoft Edge", ex);
+             this.addErrorMessage(Bundle.ExtractEdge_process_errMsg_webcacheFail());
+         }
+ 
+@@ -194,23 +183,11 @@ final class ExtractEdge extends Extract {
+         try {
+             this.processSpartanDbFile(esedumper, spartanFiles, moduleTempDir, moduleTempResultDir);
+         } catch (IOException | TskCoreException ex) {
+-            LOG.log(Level.SEVERE, "Error processing 'spartan.edb' files for Microsoft Edge", ex); // NON-NLS
++            LOG.log(Level.SEVERE, "Error processing 'spartan.edb' files for Microsoft Edge", ex);
+             this.addErrorMessage(Bundle.ExtractEdge_process_errMsg_spartanFail());
+         }
+     }
+ 
+-    /**
+-     * Process WebCacheV01.dat ese database file creating artifacts for cookies,
+-     * and history contained within.
+-     *
+-     * @param eseDumperPath       Path to ESEDatabaseView.exe
+-     * @param webCacheFiles       List of case WebCacheV01.dat files
+-     * @param moduleTempDir       The temp directory for this module.
+-     * @param moduleTempResultDir The temp results directory for this module.
+-     *
+-     * @throws IOException
+-     * @throws TskCoreException
+-     */
+     void processWebCacheDbFile(String eseDumperPath, List<AbstractFile> webCacheFiles, DataSourceIngestModuleProgress progressBar,
+             String moduleTempDir, String moduleTempResultDir) throws IOException, TskCoreException {
+         for (AbstractFile webCacheFile : webCacheFiles) {
+@@ -221,16 +198,15 @@ final class ExtractEdge extends Extract {
+ 
+             clearContainerTable();
+ 
+-            //Run the dumper 
+             String tempWebCacheFileName = EDGE_WEBCACHE_PREFIX
+-                    + Integer.toString((int) webCacheFile.getId()) + EDGE_WEBCACHE_EXT; //NON-NLS
++                    + Integer.toString((int) webCacheFile.getId()) + EDGE_WEBCACHE_EXT;
+             File tempWebCacheFile = new File(moduleTempDir, tempWebCacheFileName);
+ 
+             try {
+                 ContentUtils.writeToFile(webCacheFile, tempWebCacheFile,
+                         context::dataSourceIngestIsCancelled);
+             } catch (IOException ex) {
+-                throw new IOException("Error writingToFile: " + webCacheFile, ex); //NON-NLS
++                throw new IOException("Error writingToFile: " + webCacheFile, ex);
+             }
+ 
+             File resultsDir = new File(moduleTempDir, Integer.toString((int) webCacheFile.getId()));
+@@ -262,18 +238,6 @@ final class ExtractEdge extends Extract {
+         }
+     }
+ 
+-    /**
+-     * Process spartan.edb ese database file creating artifacts for the
+-     * bookmarks contained within.
+-     *
+-     * @param eseDumperPath       Path to ESEDatabaseViewer
+-     * @param spartanFiles        List of the case spartan.edb files
+-     * @param moduleTempDir       The temp directory for this module.
+-     * @param moduleTempResultDir The temp results directory for this module.
+-     *
+-     * @throws IOException
+-     * @throws TskCoreException
+-     */
+     void processSpartanDbFile(String eseDumperPath, List<AbstractFile> spartanFiles, String moduleTempDir, String moduleTempResultDir) throws IOException, TskCoreException {
+         for (AbstractFile spartanFile : spartanFiles) {
+ 
+@@ -281,7 +245,6 @@ final class ExtractEdge extends Extract {
+                 return;
+             }
+ 
+-            //Run the dumper 
+             String tempSpartanFileName = EDGE_WEBCACHE_PREFIX
+                     + Integer.toString((int) spartanFile.getId()) + EDGE_WEBCACHE_EXT;
+             File tempSpartanFile = new File(moduleTempDir, tempSpartanFileName);
+@@ -290,7 +253,7 @@ final class ExtractEdge extends Extract {
+                 ContentUtils.writeToFile(spartanFile, tempSpartanFile,
+                         context::dataSourceIngestIsCancelled);
+             } catch (IOException ex) {
+-                throw new IOException("Error writingToFile: " + spartanFile, ex); //NON-NLS
++                throw new IOException("Error writingToFile: " + spartanFile, ex);
+             }
+ 
+             File resultsDir = new File(moduleTempResultDir, Integer.toString((int) spartanFile.getId()));
+@@ -312,17 +275,6 @@ final class ExtractEdge extends Extract {
+         }
+     }
+ 
+-    /**
+-     * getHistory searches the files with "container" in the file name for lines
+-     * with the text "Visited" in them. Note that not all of the container
+-     * files, if fact most of them do not, have the browser history in them.
+-     *
+-     * @param origFile  Original case file
+-     * @param resultDir Output directory of ESEDatabaseViewer
+-     *
+-     * @throws TskCoreException
+-     * @throws FileNotFoundException
+-     */
+     private void getHistory(AbstractFile origFile, File resultDir) throws TskCoreException, FileNotFoundException {
+         ArrayList<File> historyFiles = getHistoryFiles(resultDir);
+         if (historyFiles == null) {
+@@ -338,8 +290,8 @@ final class ExtractEdge extends Extract {
+             try {
+                 fileScanner = new Scanner(new FileInputStream(file.toString()));
+             } catch (FileNotFoundException ex) {
+-                LOG.log(Level.WARNING, "Unable to find the ESEDatabaseView file at " + file.getPath(), ex); //NON-NLS
+-                continue; // If we couldn't open this file, continue to the next file
++                LOG.log(Level.WARNING, "Unable to find ESE export file at " + file.getPath(), ex);
++                continue;
+             }
+ 
+             Collection<BlackboardArtifact> bbartifacts = new ArrayList<>();
+@@ -353,7 +305,7 @@ final class ExtractEdge extends Extract {
+ 
+                     String line = fileScanner.nextLine();
+                     if (headers == null) {
+-                        headers = Arrays.asList(line.toLowerCase().split(","));
++                        headers = Arrays.asList(line.toLowerCase().split("[,\\t]"));
+                         continue;
+                     }
+ 
+@@ -374,24 +326,16 @@ final class ExtractEdge extends Extract {
+         }
+     }
+ 
+-    /**
+-     * Search for bookmark files and make artifacts.
+-     *
+-     * @param origFile  Original case file
+-     * @param resultDir Output directory of ESEDatabaseViewer
+-     *
+-     * @throws TskCoreException
+-     * @throws FileNotFoundException
+-     */
+     private void getBookmarks(AbstractFile origFile, File resultDir) throws TskCoreException {
+-        Scanner fileScanner;
+-        File favoriteFile = new File(resultDir, EDGE_FAVORITE_FILE_NAME);
++        File favoriteFile = findExportedTableFile(resultDir, "favorites");
++        if (favoriteFile == null || !favoriteFile.exists()) {
++            return;
++        }
+ 
++        Scanner fileScanner;
+         try {
+             fileScanner = new Scanner(new FileInputStream(favoriteFile));
+         } catch (FileNotFoundException ex) {
+-            // This is a non-fatal error, if the favorites file is not found
+-            // there might have not been any favorites\bookmarks
+             return;
+         }
+ 
+@@ -402,7 +346,7 @@ final class ExtractEdge extends Extract {
+             while (fileScanner.hasNext()) {
+                 String line = fileScanner.nextLine();
+                 if (headers == null) {
+-                    headers = Arrays.asList(line.toLowerCase().split(","));
++                    headers = Arrays.asList(line.toLowerCase().split("[,\\t]"));
+                     continue;
+                 }
+ 
+@@ -420,16 +364,8 @@ final class ExtractEdge extends Extract {
+         }
+     }
+ 
+-    /**
+-     * Queries for cookie files and adds artifacts.
+-     *
+-     * @param origFile  Original case file
+-     * @param resultDir Output directory of ESEDatabaseViewer
+-     *
+-     * @throws TskCoreException
+-     */
+     private void getCookies(AbstractFile origFile, File resultDir) throws TskCoreException {
+-        File containerFiles[] = resultDir.listFiles((dir, name) -> name.toLowerCase().contains(EDGE_TABLE_TYPE_COOKIE));
++        File containerFiles[] = findExportedTableFiles(resultDir, EDGE_TABLE_TYPE_COOKIE);
+ 
+         if (containerFiles == null) {
+             return;
+@@ -444,8 +380,8 @@ final class ExtractEdge extends Extract {
+             try {
+                 fileScanner = new Scanner(new FileInputStream(file.toString()));
+             } catch (FileNotFoundException ex) {
+-                LOG.log(Level.WARNING, "Unable to find the ESEDatabaseView file at " + file.getPath(), ex); //NON-NLS
+-                continue; // If we couldn't open this file, continue to the next file
++                LOG.log(Level.WARNING, "Unable to find ESE export file at " + file.getPath(), ex);
++                continue;
+             }
+ 
+             Collection<BlackboardArtifact> bbartifacts = new ArrayList<>();
+@@ -459,7 +395,7 @@ final class ExtractEdge extends Extract {
+ 
+                     String line = fileScanner.nextLine();
+                     if (headers == null) {
+-                        headers = Arrays.asList(line.toLowerCase().split(","));
++                        headers = Arrays.asList(line.toLowerCase().split("[,\\t]"));
+                         continue;
+                     }
+ 
+@@ -479,105 +415,30 @@ final class ExtractEdge extends Extract {
+     }
+ 
+     /**
+-     * Queries for download files and adds artifacts.
+-     *
+-     * Leaving for future use.
+-     *
+-     * @param origFile  Original case file
+-     * @param resultDir Output directory of ESEDatabaseViewer
+-     *
+-     * @throws TskCoreException
+-     * @throws FileNotFoundException
++     * Resolves appropriate path for ESE dumper tool depending on OS platform.
+      */
+-    private void getDownloads(AbstractFile origFile, File resultDir) throws TskCoreException, FileNotFoundException {
+-        ArrayList<File> downloadFiles = getDownloadFiles(resultDir);
+-
+-        if (downloadFiles == null) {
+-            return;
+-        }
+-
+-        for (File file : downloadFiles) {
+-            if (context.dataSourceIngestIsCancelled()) {
+-                return;
++    private String getPathForESEDumper() {
++        if (PlatformUtil.isWindowsOS()) {
++            Path path = Paths.get(ESE_TOOL_FOLDER, ESE_TOOL_NAME);
++            File eseToolFile = InstalledFileLocator.getDefault().locate(path.toString(),
++                    ExtractEdge.class.getPackage().getName(), false);
++            if (eseToolFile != null) {
++                return eseToolFile.getAbsolutePath();
+             }
+-
+-            Scanner fileScanner;
+-            try {
+-                fileScanner = new Scanner(new FileInputStream(file.toString()));
+-            } catch (FileNotFoundException ex) {
+-                LOG.log(Level.WARNING, "Unable to find the ESEDatabaseView file at " + file.getPath(), ex); //NON-NLS
+-                continue; // If we couldn't open this file, continue to the next file
+-            }
+-            Collection<BlackboardArtifact> bbartifacts = new ArrayList<>();
+-
+-            try {
+-                List<String> headers = null;
+-                while (fileScanner.hasNext()) {
+-                    if (context.dataSourceIngestIsCancelled()) {
+-                        return;
+-                    }
+-
+-                    String line = fileScanner.nextLine();
+-                    if (headers == null) {
+-                        headers = Arrays.asList(line.toLowerCase().split(","));
+-                        continue;
+-                    }
+-
+-                    if (line.contains(EDGE_TABLE_TYPE_DOWNLOAD)) {
+-
+-                        BlackboardArtifact ba = getDownloadArtifact(origFile, headers, line);
+-                        if (ba != null) {
+-                            bbartifacts.add(ba);
+-                        }
+-                    }
+-                }
+-            } finally {
+-                fileScanner.close();
+-            }
+-
+-            if (!context.dataSourceIngestIsCancelled()) {
+-                postArtifacts(bbartifacts);
+-            }
++        } else {
++            // Non-Windows (OpenBSD / Linux / macOS): search PATH for esedbexport
++            return "esedbexport";
+         }
+-    }
+ 
+-    /**
+-     * Find the location of ESEDatabaseViewer.exe
+-     *
+-     * @return Absolute path to ESEDatabaseViewer.exe or null if the file is not
+-     *         found
+-     */
+-    private String getPathForESEDumper() {
+-        Path path = Paths.get(ESE_TOOL_FOLDER, ESE_TOOL_NAME);
+-        File eseToolFile = InstalledFileLocator.getDefault().locate(path.toString(),
+-                ExtractEdge.class.getPackage().getName(), false);
+-        if (eseToolFile != null) {
+-            return eseToolFile.getAbsolutePath();
+-        }
+-
+         return null;
+     }
+ 
+-    /**
+-     * Finds all of the WebCacheV01.dat files in the case
+-     *
+-     * @return A list of WebCacheV01.dat files, possibly empty if none are found
+-     *
+-     * @throws TskCoreException
+-     */
+     private List<AbstractFile> fetchWebCacheDBFiles() throws TskCoreException {
+         org.sleuthkit.autopsy.casemodule.services.FileManager fileManager
+                 = currentCase.getServices().getFileManager();
+         return fileManager.findFiles(dataSource, EDGE_WEBCACHE_NAME, EDGE_WEBCACHE_FOLDER_NAME);
+     }
+ 
+-    /**
+-     * Finds all of the spartan.edb files in the case
+-     *
+-     * @return A list of spartan files, possibly empty if none are found
+-     *
+-     * @throws TskCoreException
+-     */
+     private List<AbstractFile> fetchSpartanDBFiles() throws TskCoreException {
+         org.sleuthkit.autopsy.casemodule.services.FileManager fileManager
+                 = currentCase.getServices().getFileManager();
+@@ -585,32 +446,31 @@ final class ExtractEdge extends Extract {
+     }
+ 
+     /**
+-     * Executes the ESEViewDumper on the given inputFile.
+-     *
+-     * Each table in the ese database will be dumped as a comma separated file
+-     * named <tableName>.csv
+-     *
+-     * @param dumperPath    Path to ESEDatabaseView.exe
+-     * @param inputFilePath Path to ese database file to be dumped
+-     * @param outputDir     Output directory for dumper
+-     *
+-     * @throws IOException
++     * Executes the ESE dumper tool (ESEDatabaseView on Windows or esedbexport on non-Windows).
+      */
+-    private void executeDumper(String dumperPath, String inputFilePath,
+-            String outputDir) throws IOException {
+-
++    private void executeDumper(String dumperPath, String inputFilePath, String outputDir) throws IOException {
+         final Path outputFilePath = Paths.get(outputDir, EDGE_OUTPUT_FILE_NAME);
+         final Path errFilePath = Paths.get(outputDir, EDGE_ERROR_FILE_NAME);
+-        LOG.log(Level.INFO, "Writing ESEDatabaseViewer results to: {0}", outputDir); //NON-NLS   
++        LOG.log(Level.INFO, "Writing ESE dumper results to: {0}", outputDir);
+ 
+         List<String> commandLine = new ArrayList<>();
+-        commandLine.add(dumperPath);
+-        commandLine.add("/table");  //NON-NLS
+-        commandLine.add(inputFilePath);
+-        commandLine.add("*");  //NON-NLS
+-        commandLine.add("/scomma");  //NON-NLS
+-        commandLine.add(outputDir + "\\" + "*.csv");  //NON-NLS
++        if (PlatformUtil.isWindowsOS()) {
++            commandLine.add(dumperPath);
++            commandLine.add("/table");
++            commandLine.add(inputFilePath);
++            commandLine.add("*");
++            commandLine.add("/scomma");
++            commandLine.add(outputDir + "\\" + "*.csv");
++        } else {
++            // Non-Windows (OpenBSD / Linux): execute esedbexport
++            commandLine.add(dumperPath);
++            commandLine.add("-t");
++            commandLine.add(outputDir);
++            commandLine.add(inputFilePath);
++        }
+ 
++        System.out.println("[ExtractEdge][DEBUG] Executing command: " + String.join(" ", commandLine));
++
+         ProcessBuilder processBuilder = new ProcessBuilder(commandLine);
+         processBuilder.redirectOutput(outputFilePath.toFile());
+         processBuilder.redirectError(errFilePath.toFile());
+@@ -618,30 +478,20 @@ final class ExtractEdge extends Extract {
+         ExecUtil.execute(processBuilder, new DataSourceIngestModuleProcessTerminator(context, true));
+     }
+ 
+-    /**
+-     * Create a BlackboardArtifact for the given row from the Edge history
+-     * table.
+-     *
+-     * @param origFile Original case file
+-     * @param headers  List of table headers
+-     * @param line     CSV string representing a row of history table
+-     *
+-     * @return BlackboardArtifact representing one history table entry
+-     *
+-     * @throws TskCoreException
+-     */
+     private BlackboardArtifact getHistoryArtifact(AbstractFile origFile, List<String> headers, String line) throws TskCoreException {
+-        String[] rowSplit = line.split(",");
++        String[] rowSplit = line.split("[,\\t]");
+ 
+         int index = headers.indexOf(EDGE_HEAD_URL);
++        if (index == -1 || index >= rowSplit.length) return null;
+         String urlUserStr = rowSplit[index];
+ 
+         String[] str = urlUserStr.split("@");
++        if (str.length < 2) return null;
+         String user = (str[0].replace(EDGE_KEYWORD_VISIT, "")).trim();
+         String url = str[1];
+ 
+         index = headers.indexOf(EDGE_HEAD_ACCESSTIME);
+-        String accessTime = rowSplit[index].trim();
++        String accessTime = (index != -1 && index < rowSplit.length) ? rowSplit[index].trim() : "";
+         Long ftime = parseTimestamp(accessTime);
+ 
+         return createArtifactWithAttributes(BlackboardArtifact.Type.TSK_WEB_HISTORY, origFile, createHistoryAttributes(url, ftime,
+@@ -650,77 +500,34 @@ final class ExtractEdge extends Extract {
+                 NetworkUtils.extractDomain(url), user));
+     }
+ 
+-    /**
+-     * Create a BlackboardArtifact for the given row from the Edge cookie table.
+-     *
+-     * @param origFile Original case file
+-     * @param headers  List of table headers
+-     * @param line     CSV string representing a row of cookie table
+-     *
+-     * @return BlackboardArtifact representing one cookie table entry
+-     *
+-     * @throws TskCoreException
+-     */
+     private BlackboardArtifact getCookieArtifact(AbstractFile origFile, List<String> headers, String line) throws TskCoreException {
+-        String[] lineSplit = line.split(","); // NON-NLS
++        String[] lineSplit = line.split("[,\\t]");
+ 
+-        String accessTime = lineSplit[headers.indexOf(EDGE_HEAD_LASTMOD)].trim();
++        int lastModIdx = headers.indexOf(EDGE_HEAD_LASTMOD);
++        int domainIdx = headers.indexOf(EDGE_HEAD_RDOMAIN);
++        int nameIdx = headers.indexOf(EDGE_HEAD_NAME);
++        int valIdx = headers.indexOf(EDGE_HEAD_VALUE);
++
++        String accessTime = (lastModIdx != -1 && lastModIdx < lineSplit.length) ? lineSplit[lastModIdx].trim() : "";
+         Long ftime = parseTimestamp(accessTime);
+ 
+-        String domain = lineSplit[headers.indexOf(EDGE_HEAD_RDOMAIN)].trim();
+-        String name = hexToChar(lineSplit[headers.indexOf(EDGE_HEAD_NAME)].trim());
+-        String value = hexToChar(lineSplit[headers.indexOf(EDGE_HEAD_VALUE)].trim());
++        String domain = (domainIdx != -1 && domainIdx < lineSplit.length) ? lineSplit[domainIdx].trim() : "";
++        String name = (nameIdx != -1 && nameIdx < lineSplit.length) ? hexToChar(lineSplit[nameIdx].trim()) : "";
++        String value = (valIdx != -1 && valIdx < lineSplit.length) ? hexToChar(lineSplit[valIdx].trim()) : "";
+         String url = flipDomain(domain);
+ 
+         return createArtifactWithAttributes(BlackboardArtifact.Type.TSK_WEB_COOKIE, origFile, createCookieAttributes(url, null, ftime, null, name, value, this.getDisplayName(), NetworkUtils.extractDomain(url)));
+     }
+ 
+-    /**
+-     * Create a BlackboardArtifact for the given row from the Edge cookie table.
+-     *
+-     * This function is on hold for the moment. All of the information need
+-     * seems to be in decodedheader, but its not currently obvious how to pull
+-     * it apart.
+-     *
+-     * @param origFile Original case file
+-     * @param headers  List of table headers
+-     * @param line     CSV string representing a row of download table
+-     *
+-     * @return BlackboardArtifact representing one download table entry
+-     *
+-     * @throws TskCoreException
+-     */
+-    private BlackboardArtifact getDownloadArtifact(AbstractFile origFile, List<String> headers, String line) throws TskCoreException {
+-        BlackboardArtifact bbart = null;
+-
+-        String[] lineSplit = line.split(","); // NON-NLS
+-        String rheader = lineSplit[headers.indexOf(EDGE_HEAD_RESPONSEHEAD)];
+-
+-        return bbart;
+-    }
+-
+-    /**
+-     * Parse the comma separated row of information from the "Favorites" table
+-     * of the spartan database.
+-     *
+-     * Note: The "Favorites" table does not have a "Creation Time"
+-     *
+-     * @param origFile File the table came from ie spartan.edb
+-     * @param headers  List of table column headers
+-     * @param line     The line or row of the table to parse
+-     *
+-     * @return BlackboardArtifact representation of the passed in line\table row
+-     *         or null if no Bookmark is found
+-     *
+-     * @throws TskCoreException
+-     */
+     private BlackboardArtifact getBookmarkArtifact(AbstractFile origFile, List<String> headers, String line) throws TskCoreException {
+-        // split on all commas as long as they are not inbetween quotes
+-        String[] lineSplit = line.split(IGNORE_COMMA_IN_QUOTES_REGEX, -1);
++        String[] lineSplit = line.split(IGNORE_DELIM_IN_QUOTES_REGEX, -1);
+ 
+-        String url = lineSplit[headers.indexOf(EDGE_HEAD_URL)];
+-        String title = lineSplit[headers.indexOf(EDGE_HEAD_TITLE)].replace("\"", ""); // NON-NLS
++        int urlIdx = headers.indexOf(EDGE_HEAD_URL);
++        int titleIdx = headers.indexOf(EDGE_HEAD_TITLE);
+ 
++        String url = (urlIdx != -1 && urlIdx < lineSplit.length) ? lineSplit[urlIdx] : "";
++        String title = (titleIdx != -1 && titleIdx < lineSplit.length) ? lineSplit[titleIdx].replace("\"", "") : "";
++
+         if (url.isEmpty()) {
+             return null;
+         }
+@@ -729,44 +536,40 @@ final class ExtractEdge extends Extract {
+                 this.getDisplayName(), NetworkUtils.extractDomain(url)));
+     }
+ 
+-    /**
+-     * Attempt to parse the timestamp.
+-     *
+-     * ESEDatabaseView makes timestamps based on the locale of the machine so
+-     * they will not always be in the expected format. Additionally, the format
+-     * used in the database output does not appear to match the default format
+-     * using DateFormat.SHORT. Therefore, if the default US format doesn't work,
+-     * we will attempt to determine the correct pattern to use and save any
+-     * working pattern for the next attempt.
+-     *
+-     * @param timeStr The date/time string to parse
+-     *
+-     * @return The epoch time as a Long or null if it could not be parsed.
+-     */
+     private Long parseTimestamp(String timeStr) {
++        if (timeStr == null || timeStr.trim().isEmpty()) {
++            return null;
++        }
+ 
+-        // If we had a pattern that worked on the last date, use it again.
++        // Handle numeric Epoch / FILETIME timestamps from esedbexport
++        try {
++            long val = Long.parseLong(timeStr.trim());
++            if (val > 100000000000000000L) { // Windows FILETIME
++                return (val - 116444736000000000L) / 10000000L;
++            }
++            if (val > 9999999999L) { // Milliseconds epoch
++                return val / 1000L;
++            }
++            return val;
++        } catch (NumberFormatException ignored) {
++        }
++
+         if (previouslyValidDateFormat != null) {
+             try {
+                 return previouslyValidDateFormat.parse(timeStr).getTime() / 1000;
+             } catch (ParseException ex) {
+-                // Continue on to format detection
+             }
+         }
+ 
+-        // Try the default US pattern
+         try {
+-            SimpleDateFormat usDateFormat = new SimpleDateFormat("MM/dd/yyyy hh:mm:ss a"); //NON-NLS
+-            usDateFormat.setLenient(false); // Fail if month or day are out of range
++            SimpleDateFormat usDateFormat = new SimpleDateFormat("MM/dd/yyyy hh:mm:ss a");
++            usDateFormat.setLenient(false);
+             Long epochTime = usDateFormat.parse(timeStr).getTime();
+             previouslyValidDateFormat = usDateFormat;
+             return epochTime / 1000;
+         } catch (ParseException ex) {
+-            // Continue on to format detection
+         }
+ 
+-        // This generally doesn't match the data in the file but can give information on whether
+-        // the month or day is first.
+         boolean monthFirstFromLocale = true;
+         String localeDatePattern = ((SimpleDateFormat) DateFormat.getDateInstance(
+                 DateFormat.SHORT, Locale.getDefault())).toPattern();
+@@ -774,8 +577,6 @@ final class ExtractEdge extends Extract {
+             monthFirstFromLocale = false;
+         }
+ 
+-        // Try to determine if the month or day is first by looking at the data. 
+-        // If both variations appear valid, use the locale result.
+         boolean monthFirst = monthFirstFromLocale;
+         Pattern pattern = Pattern.compile("^([0-9]{1,2})[^0-9]([0-9]{1,2})");
+         Matcher matcher = pattern.matcher(timeStr);
+@@ -788,35 +589,16 @@ final class ExtractEdge extends Extract {
+             } else if (secondVal > 12) {
+                 monthFirst = true;
+             }
+-            // Otherwise keep the setting from the locale
+         }
+ 
+-        // See if the time has AM/PM attached
+-        boolean hasAmPm = false;
+-        if (timeStr.endsWith("M") || timeStr.endsWith("m")) {
+-            hasAmPm = true;
+-        }
++        boolean hasAmPm = timeStr.endsWith("M") || timeStr.endsWith("m");
++        boolean hasSlashes = timeStr.contains("/");
+ 
+-        // See if the date appears to use forward slashes. If not, assume '.' is being used.
+-        boolean hasSlashes = false;
+-        if (timeStr.contains("/")) {
+-            hasSlashes = true;
+-        }
+-
+-        // Make our best guess at the pattern
+         String dateFormatPattern;
+         if (monthFirst) {
+-            if (hasSlashes) {
+-                dateFormatPattern = "MM/dd/yyyy ";
+-            } else {
+-                dateFormatPattern = "MM.dd.yyyy ";
+-            }
++            dateFormatPattern = hasSlashes ? "MM/dd/yyyy " : "MM.dd.yyyy ";
+         } else {
+-            if (hasSlashes) {
+-                dateFormatPattern = "dd/MM/yyyy ";
+-            } else {
+-                dateFormatPattern = "dd.MM.yyyy ";
+-            }
++            dateFormatPattern = hasSlashes ? "dd/MM/yyyy " : "dd.MM.yyyy ";
+         }
+ 
+         if (hasAmPm) {
+@@ -826,32 +608,25 @@ final class ExtractEdge extends Extract {
+         }
+ 
+         try {
+-            SimpleDateFormat dateFormat = new SimpleDateFormat(dateFormatPattern); //NON-NLS
+-            dateFormat.setLenient(false); // Fail if month or day are out of range
++            SimpleDateFormat dateFormat = new SimpleDateFormat(dateFormatPattern);
++            dateFormat.setLenient(false);
+             Long epochTime = dateFormat.parse(timeStr).getTime();
+             previouslyValidDateFormat = dateFormat;
+             return epochTime / 1000;
+         } catch (ParseException ex) {
+-            LOG.log(Level.WARNING, "Timestamp could not be parsed ({0})", timeStr); //NON-NLS
++            LOG.log(Level.WARNING, "Timestamp could not be parsed ({0})", timeStr);
+             return null;
+         }
+     }
+ 
+-    /**
+-     * Converts a space separated string of hex values to ascii characters.
+-     *
+-     * @param hexString
+-     *
+-     * @return "decoded" string or null if a non-hex value was found
+-     */
+     private String hexToChar(String hexString) {
+-        String[] hexValues = hexString.split(" "); // NON-NLS
++        String[] hexValues = hexString.split(" ");
+         StringBuilder output = new StringBuilder();
+ 
+         for (String str : hexValues) {
+             try {
+                 int value = Integer.parseInt(str, 16);
+-                if (value > 31) { // Ignore non-print characters
++                if (value > 31) {
+                     output.append((char) value);
+                 }
+             } catch (NumberFormatException ex) {
+@@ -862,27 +637,15 @@ final class ExtractEdge extends Extract {
+         return output.toString();
+     }
+ 
+-    /**
+-     * The RDomain in the WebCacheV01.data cookies tables are backwards, this
+-     * function corrects them.
+-     *
+-     * Values in the RDomain appear as either com.microsoft.www or com.microsoft
+-     * but for some reason there could also be "junk". the length checks are
+-     * there to weed out the "junk".
+-     *
+-     * @param domain
+-     *
+-     * @return Correct domain string
+-     */
+     private String flipDomain(String domain) {
+         if (domain == null || domain.isEmpty()) {
+             return null;
+         }
+ 
+-        String[] tokens = domain.split("\\."); // NON-NLS
++        String[] tokens = domain.split("\\.");
+ 
+         if (tokens.length < 2 || tokens.length > 3) {
+-            return domain; // don't know what to do, just send it back as is
++            return domain;
+         }
+ 
+         StringBuilder buf = new StringBuilder();
+@@ -897,42 +660,10 @@ final class ExtractEdge extends Extract {
+         return buf.toString();
+     }
+ 
+-    /**
+-     * Returns a list the container files that have download information in
+-     * them.
+-     *
+-     * @param resultDir Path to ESEDatabaseViewer output
+-     *
+-     * @return List of download table files
+-     */
+-    private ArrayList<File> getDownloadFiles(File resultDir) throws FileNotFoundException {
+-        return getContainerFiles(resultDir, EDGE_TABLE_TYPE_DOWNLOAD);
+-    }
+-
+-    /**
+-     * Returns a list the container files that have history information in them.
+-     *
+-     * @param resultDir Path to ESEDatabaseViewer output
+-     *
+-     * @return List of history table files
+-     *
+-     * @throws FileNotFoundException
+-     */
+     private ArrayList<File> getHistoryFiles(File resultDir) throws FileNotFoundException {
+         return getContainerFiles(resultDir, EDGE_TABLE_TYPE_HISTORY);
+     }
+ 
+-    /**
+-     * Returns a list of the containers files that are of the given type string
+-     *
+-     * @param resultDir Path to ESEDatabaseViewer output
+-     * @param type      Type of table files
+-     *
+-     * @return List of table files returns null if no files of that type are
+-     *         found
+-     *
+-     * @throws FileNotFoundException
+-     */
+     private ArrayList<File> getContainerFiles(File resultDir, String type) throws FileNotFoundException {
+         HashMap<String, ArrayList<String>> idTable = getContainerIDTable(resultDir);
+ 
+@@ -943,30 +674,23 @@ final class ExtractEdge extends Extract {
+ 
+         ArrayList<File> fileList = new ArrayList<>();
+         for (String str : idList) {
+-            String fileName = EDGE_CONTAINER_FILE_PREFIX + str + EDGE_CONTAINER_FILE_EXT;
+-            fileList.add(new File(resultDir, fileName));
++            File targetFile = findExportedTableFile(resultDir, EDGE_CONTAINER_FILE_PREFIX + str);
++            if (targetFile != null && targetFile.exists()) {
++                fileList.add(targetFile);
++            }
+         }
+ 
+         return fileList;
+     }
+ 
+-    /**
+-     * Opens and reads the Containers table to create a table of information
+-     * about which of the Container_xx files contain which type of information.
+-     *
+-     * Each row of the "Containers" table describes one of the Container_xx
+-     * files.
+-     *
+-     * @param resultDir Path to ESEDatabaseViewer output
+-     *
+-     * @return Hashmap with Key representing the table type, the value is a list
+-     *         of table ids for that type
+-     */
+     private HashMap<String, ArrayList<String>> getContainerIDTable(File resultDir) throws FileNotFoundException {
+-
+         if (containersTable == null) {
+-            File containerFile = new File(resultDir, EDGE_CONTAINTERS_FILE_NAME);
++            File containerFile = findExportedTableFile(resultDir, "containers");
+ 
++            if (containerFile == null || !containerFile.exists()) {
++                return new HashMap<>();
++            }
++
+             try (Scanner fileScanner = new Scanner(new FileInputStream(containerFile))) {
+                 List<String> headers = null;
+                 containersTable = new HashMap<>();
+@@ -975,21 +699,23 @@ final class ExtractEdge extends Extract {
+                 while (fileScanner.hasNext()) {
+                     String line = fileScanner.nextLine();
+                     if (headers == null) {
+-                        headers = Arrays.asList(line.toLowerCase().split(","));
++                        headers = Arrays.asList(line.toLowerCase().split("[,\\t]"));
+                         nameIdx = headers.indexOf(EDGE_HEAD_NAME);
+                         idIdx = headers.indexOf(EDGE_HEAD_CONTAINER_ID);
+                     } else {
+-                        String[] row = line.split(","); // NON-NLS
+-                        String name = row[nameIdx];
+-                        String id = row[idIdx];
++                        String[] row = line.split("[,\\t]");
++                        if (nameIdx != -1 && idIdx != -1 && nameIdx < row.length && idIdx < row.length) {
++                            String name = row[nameIdx];
++                            String id = row[idIdx];
+ 
+-                        ArrayList<String> idList = containersTable.get(name);
+-                        if (idList == null) {
+-                            idList = new ArrayList<>();
+-                            containersTable.put(name, idList);
+-                        }
++                            ArrayList<String> idList = containersTable.get(name);
++                            if (idList == null) {
++                                idList = new ArrayList<>();
++                                containersTable.put(name, idList);
++                            }
+ 
+-                        idList.add(id);
++                            idList.add(id);
++                        }
+                     }
+                 }
+             }
+@@ -999,9 +725,30 @@ final class ExtractEdge extends Extract {
+     }
+ 
+     /**
+-     * Clears the containerTable
++     * Helper to search for exported table files regardless of extension (.csv vs .1 / .export directory).
+      */
++    private File findExportedTableFile(File resultDir, String tableName) {
++        File[] matches = findExportedTableFiles(resultDir, tableName);
++        return (matches != null && matches.length > 0) ? matches[0] : null;
++    }
++
++    private File[] findExportedTableFiles(File resultDir, String tableName) {
++        // Search in direct result directory (Windows ESEView / esedbexport target)
++        File[] directMatches = resultDir.listFiles((dir, name) -> name.toLowerCase().startsWith(tableName.toLowerCase()));
++        if (directMatches != null && directMatches.length > 0) {
++            return directMatches;
++        }
++
++        // Search in esedbexport's .export subdirectory if created
++        File exportSubDir = new File(resultDir.getAbsolutePath() + ".export");
++        if (exportSubDir.exists() && exportSubDir.isDirectory()) {
++            return exportSubDir.listFiles((dir, name) -> name.toLowerCase().startsWith(tableName.toLowerCase()));
++        }
++
++        return new File[0];
++    }
++
+     private void clearContainerTable() {
+         containersTable = null;
+     }
+-}
++}
+\ No newline at end of file
