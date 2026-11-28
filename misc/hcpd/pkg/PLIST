@@ -1,0 +1,2 @@
+@bin bin/hcpd
+@bin bin/hcpd-login
