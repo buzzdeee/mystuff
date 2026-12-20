@@ -1,0 +1,13 @@
+https://github.com/john30/ebusd/pull/1862
+Index: src/lib/utils/tcpsocket.cpp
+--- src/lib/utils/tcpsocket.cpp.orig
++++ src/lib/utils/tcpsocket.cpp
+@@ -29,7 +29,7 @@
+ #include <netinet/tcp.h>
+ #include <string.h>
+ #include <errno.h>
+-#ifdef HAVE_PPOLL
++#ifdef HAVE_POLL_H
+ #  include <poll.h>
+ #endif
+ 

@@ -1,0 +1,11 @@
+@bin bin/ebusctl
+@bin bin/ebusd
+@bin bin/ebuspicloader
+share/examples/ebusd/
+@sample /etc/ebusd/
+share/examples/ebusd/knx.cfg
+@sample /etc/ebusd/knx.cfg
+share/examples/ebusd/mqtt-hassio.cfg
+@sample /etc/ebusd/mqtt-hassio.cfg
+share/examples/ebusd/mqtt-integration.cfg
+@sample /etc/ebusd/mqtt-integration.cfg
